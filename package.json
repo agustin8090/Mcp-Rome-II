@@ -1,0 +1,12 @@
+{
+  "name": "asesor-rome2",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "instalar": "node src/instalar.ts",
+    "actualizar": "node src/actualizar.ts",
+    "diagnostico": "node src/diagnostico.ts",
+    "simular": "powershell -NoProfile -ExecutionPolicy Bypass -File pruebas/simular.ps1"
+  }
+}

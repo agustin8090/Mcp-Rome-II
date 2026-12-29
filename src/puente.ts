@@ -1,0 +1,43 @@
+// Puente con el juego: deja un pedido en la carpeta y espera la respuesta de Lua.
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { setTimeout as esperar } from "node:timers/promises";
+import { CARPETA_INTERCAMBIO } from "./config.ts";
+
+const MILISEGUNDOS_ENTRE_LECTURAS = 100;
+const RUTA_PEDIDO = path.join(CARPETA_INTERCAMBIO, "pedido.txt");
+const RUTA_RESPUESTA = path.join(CARPETA_INTERCAMBIO, "respuesta.json");
+
+export type RespuestaDelJuego = Record<string, unknown>;
+
+export async function consultarJuego(consulta: string, limiteEnMs: number): Promise<RespuestaDelJuego> {
+  const id = randomUUID();
+  escribirPedido(id, consulta);
+
+  // Espera hasta que aparezca la respuesta o se acabe el tiempo
+  const limite = Date.now() + limiteEnMs;
+  while (Date.now() < limite) {
+    if (fs.existsSync(RUTA_RESPUESTA)) {
+      const respuesta = JSON.parse(fs.readFileSync(RUTA_RESPUESTA, "utf8"));
+      fs.rmSync(RUTA_RESPUESTA);
+
+      // Si el id no coincide, es la respuesta tardía de un pedido anterior
+      if (respuesta.id === id) {
+        return respuesta.datos;
+      }
+    }
+    await esperar(MILISEGUNDOS_ENTRE_LECTURAS);
+  }
+
+  // Se retira el pedido para que el juego no lo conteste más tarde
+  fs.rmSync(RUTA_PEDIDO, { force: true });
+  return { error: "El juego no responde" };
+}
+
+// Se escribe con otro nombre y se renombra al final, así Lua nunca lee a medias.
+function escribirPedido(id: string, consulta: string): void {
+  const rutaTemporal = path.join(CARPETA_INTERCAMBIO, "pedido_" + id + ".tmp");
+  fs.writeFileSync(rutaTemporal, id + "\n" + consulta + "\n");
+  fs.renameSync(rutaTemporal, RUTA_PEDIDO);
+}
