@@ -2,7 +2,7 @@
 $ErrorActionPreference = "Stop"
 $proyecto = Split-Path $PSScriptRoot -Parent
 $carpeta = Join-Path $env:TEMP "asesor_rome2_simulado"
-$segundos = 12
+$segundos = 8
 
 # Instalacion en una carpeta temporal, sin tocar el juego
 if (Test-Path $carpeta) { Remove-Item $carpeta -Recurse -Force }
@@ -48,15 +48,17 @@ public static class Lua {
 }
 "@
 
-# Node consulta mientras Lua simula el juego
-$diagnostico = Start-Process node -ArgumentList "src/diagnostico.ts", ($segundos + 4) -WorkingDirectory $proyecto -NoNewWindow -PassThru
+# Las tools se prueban mientras Lua simula el juego
+$pruebas = Start-Process node -ArgumentList "pruebas/probar_tools.ts" -WorkingDirectory $proyecto -NoNewWindow -PassThru
+$pruebas.Handle | Out-Null
 $codigo = "SIMULADOR_ENTRADA = [[" + $entrada + "]]`nSIMULADOR_SEGUNDOS = $segundos`n"
 $codigo += [IO.File]::ReadAllText((Join-Path $PSScriptRoot "simulador.lua"))
 $resultado = [Lua]::Correr($codigo)
-$diagnostico.WaitForExit()
+$pruebas.WaitForExit()
 
 Write-Host "Simulador Lua: $resultado"
 Write-Host "--- asesor.log"
 Get-Content (Join-Path $carpeta "asesor.log")
 Write-Host "--- archivos que quedaron"
 (Get-ChildItem $carpeta).Name
+exit $pruebas.ExitCode

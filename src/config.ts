@@ -5,6 +5,7 @@ const CARPETA_JUEGO = "D:/steam}/steamapps/common/Total War Rome II";
 const CARPETA_PROYECTO = path.join(import.meta.dirname, "..");
 
 export const CARPETA_LUA = path.join(CARPETA_PROYECTO, "lua");
+export const RUTA_PACK_DE_TEXTOS = path.join(CARPETA_JUEGO, "data", "local_sp.pack");
 export const RUTA_PACK = path.join(CARPETA_JUEGO, "data", "asesor_rome2.pack");
 
 // Carpeta donde Node y Lua se dejan los archivos. Se puede cambiar para simular el juego.

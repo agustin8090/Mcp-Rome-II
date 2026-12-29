@@ -5,8 +5,13 @@
   "type": "module",
   "scripts": {
     "instalar": "node src/instalar.ts",
+    "servidor": "node src/servidor.ts",
     "actualizar": "node src/actualizar.ts",
     "diagnostico": "node src/diagnostico.ts",
     "simular": "powershell -NoProfile -ExecutionPolicy Bypass -File pruebas/simular.ps1"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
   }
 }
