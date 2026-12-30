@@ -44,3 +44,14 @@ export interface Mapa {
   regiones: Region[];
   fuerzas: Fuerza[];
 }
+
+export interface RegionPropia {
+  clave: string;
+  provincia: string;
+  sitiada: boolean;
+  orden_publico: number;
+  riqueza: number;
+  impuestos: number;
+  espacios: number;
+  edificios: string[];
+}

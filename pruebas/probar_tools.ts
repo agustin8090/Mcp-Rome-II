@@ -26,7 +26,7 @@ async function llamar(tool: string, parametros: Record<string, unknown> = {}): P
 // Lista de tools
 const lista = await cliente.listTools();
 const nombres = lista.tools.map((tool) => tool.name);
-assert.deepEqual(nombres, ["get_status", "get_faction_summary", "get_armies", "get_threats", "get_army_at"]);
+assert.deepEqual(nombres, ["get_status", "get_faction_summary", "get_armies", "get_threats", "get_army_at", "get_regions"]);
 
 // get_status
 const estado = await llamar("get_status");
@@ -88,6 +88,18 @@ assert.equal(roma.fuera_de_alcance, true);
 assert.equal(roma.duenio, undefined);
 assert.equal((await llamar("get_army_at", { lugar: "roma", modo_espia: true })).fuerzas.length, 1);
 assert.match((await llamar("get_army_at", { lugar: "Narnia" })).error, /Narnia/);
+
+// get_regions
+const regiones = await llamar("get_regions", { detalle_edificios: true });
+console.log("get_regions", JSON.stringify(regiones));
+assert.equal(regiones.cantidad, 1);
+assert.equal(regiones.regiones[0].ciudad, "Alejandría");
+assert.equal(regiones.regiones[0].sitiada, true);
+assert.equal(regiones.regiones[0].orden_publico, -30);
+assert.equal(regiones.regiones[0].espacios_vacios, 1);
+assert.deepEqual(regiones.regiones[0].edificios, ["Templo de Tutatis"]);
+assert.equal((await llamar("get_regions", { provincia: "egipto" })).regiones[0].edificios, undefined);
+assert.deepEqual((await llamar("get_regions", { provincia: "Galia" })).tus_provincias, ["Egipto"]);
 
 // Dos pedidos a la vez no se pisan
 const juntos = await Promise.all([llamar("get_status"), llamar("get_faction_summary")]);

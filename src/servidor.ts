@@ -10,6 +10,7 @@ import {
   obtenerEjercitos,
   obtenerEstado,
   obtenerFuerzaEnLugar,
+  obtenerRegiones,
   obtenerResumen,
 } from "./tools.ts";
 
@@ -121,6 +122,21 @@ servidor.registerTool(
     annotations: SOLO_LECTURA,
   },
   (parametros) => responder(obtenerFuerzaEnLugar(parametros.lugar, parametros.modo_espia)),
+);
+
+servidor.registerTool(
+  "get_regions",
+  {
+    description:
+      "Estado de las regiones del jugador, de peor a mejor orden público: si está sitiada, orden público, riqueza, " +
+      "ingresos por impuestos, edificios y espacios vacíos. La comida es de toda la facción: ver get_faction_summary.",
+    inputSchema: {
+      provincia: z.string().min(1).optional().describe("Filtra por provincia. Sin este dato trae todas"),
+      detalle_edificios: z.boolean().default(false).describe("Agrega el nombre de cada edificio"),
+    },
+    annotations: SOLO_LECTURA,
+  },
+  (parametros) => responder(obtenerRegiones(parametros.provincia, parametros.detalle_edificios)),
 );
 
 // ---------------------------------------------------------------------------

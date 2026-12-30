@@ -1,8 +1,9 @@
 // Lógica de las tools: pide los datos crudos al juego, los traduce y calcula lo que falta.
-import type { Fuerza, Mapa, Region, Unidad } from "./partida.ts";
+import type { Fuerza, Mapa, Region, RegionPropia, Unidad } from "./partida.ts";
 import { consultarJuego, JUEGO_NO_RESPONDE } from "./puente.ts";
 import {
   nombreDeClase,
+  nombreDeEdificio,
   nombreDeFaccion,
   nombreDeImpuestos,
   nombreDePersona,
@@ -274,6 +275,57 @@ function buscarRegionesPorNombre(mapa: Mapa, lugar: string): Region[] {
   }
 
   return parciales;
+}
+
+// ---------------------------------------------------------------------------
+// get_regions
+// ---------------------------------------------------------------------------
+
+export async function obtenerRegiones(provincia: string | undefined, detalleEdificios: boolean) {
+  const respuesta = await consultarJuego("regiones");
+  const regiones = [];
+  const provincias = new Set<string>();
+
+  for (const region of respuesta.regiones as RegionPropia[]) {
+    const nombreProvincia = nombreDeProvincia(region.provincia);
+    provincias.add(nombreProvincia);
+
+    if (provincia !== undefined && !coincideProvincia(region, provincia)) {
+      continue;
+    }
+    regiones.push(describirRegionPropia(region, respuesta.cultura, detalleEdificios));
+  }
+
+  if (provincia !== undefined && regiones.length === 0) {
+    return { error: "No tenés regiones en la provincia «" + provincia + "».", tus_provincias: [...provincias] };
+  }
+
+  // Primero las que tienen peor orden público
+  regiones.sort((a, b) => a.orden_publico - b.orden_publico);
+  return { cantidad: regiones.length, regiones: regiones };
+}
+
+function coincideProvincia(region: RegionPropia, buscada: string): boolean {
+  return region.provincia === buscada || normalizar(nombreDeProvincia(region.provincia)) === normalizar(buscada);
+}
+
+function describirRegionPropia(region: RegionPropia, cultura: string, detalleEdificios: boolean) {
+  let edificios: string[] | undefined;
+  if (detalleEdificios) {
+    edificios = region.edificios.map((clave) => nombreDeEdificio(clave, cultura));
+  }
+
+  return {
+    ciudad: nombreDeRegion(region.clave),
+    provincia: nombreDeProvincia(region.provincia),
+    sitiada: region.sitiada,
+    orden_publico: redondear(region.orden_publico),
+    riqueza: redondear(region.riqueza),
+    ingresos_por_impuestos: redondear(region.impuestos),
+    cantidad_de_edificios: region.edificios.length,
+    espacios_vacios: region.espacios - region.edificios.length,
+    edificios: edificios,
+  };
 }
 
 // ---------------------------------------------------------------------------

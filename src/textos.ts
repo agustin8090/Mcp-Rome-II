@@ -13,6 +13,7 @@ const PREFIJOS = [
   "land_units_onscreen_name_",
   "unit_class_onscreen_",
   "random_localisation_strings_string_tax_level_",
+  "building_culture_variants_name_",
 ];
 
 const textos = new Map<string, string>();
@@ -89,4 +90,23 @@ export function nombreDePersona(claveNombre: string, claveApellido: string): str
 
 export function nombreDeImpuestos(categoria: string): string {
   return traducir("random_localisation_strings_string_tax_level_", categoria);
+}
+
+// El mismo edificio cambia de nombre según la cultura de la facción.
+// En ciudades conquistadas puede haber edificios que esa cultura no tiene:
+// ahí se usa el nombre que le da cualquier otra.
+export function nombreDeEdificio(clave: string, cultura: string): string {
+  const prefijo = "building_culture_variants_name_" + clave;
+
+  const nombrePropio = textos.get(prefijo + cultura);
+  if (nombrePropio !== undefined && nombrePropio !== "") {
+    return nombrePropio;
+  }
+
+  for (const [claveDeTexto, nombre] of textos) {
+    if (claveDeTexto.startsWith(prefijo + "rom_") && nombre !== "") {
+      return nombre;
+    }
+  }
+  return clave;
 }

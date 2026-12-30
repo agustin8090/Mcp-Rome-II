@@ -403,6 +403,44 @@ local function consultar_ejercitos(modelo)
 	return { fuerzas = fuerzas }
 end
 
+local function describir_edificios(region)
+	local edificios = {}
+	local espacios = region:slot_list()
+
+	for i = 0, espacios:num_items() - 1 do
+		local espacio = espacios:item_at(i)
+		if espacio:has_building() then
+			table.insert(edificios, espacio:building():name())
+		end
+	end
+
+	return edificios
+end
+
+-- No se informan sanitation() ni squalor(): el juego devuelve 0 en todas las regiones.
+local function consultar_regiones(modelo)
+	local jugador = buscar_faccion_del_jugador(modelo)
+	local lista = jugador:region_list()
+	local regiones = {}
+
+	for i = 0, lista:num_items() - 1 do
+		local region = lista:item_at(i)
+
+		local datos = {}
+		datos.clave = region:name()
+		datos.provincia = region:province_name()
+		datos.sitiada = region:garrison_residence():is_under_siege()
+		datos.orden_publico = region:public_order()
+		datos.riqueza = region:region_wealth()
+		datos.impuestos = region:tax_income()
+		datos.espacios = region:slot_list():num_items()
+		datos.edificios = describir_edificios(region)
+		table.insert(regiones, datos)
+	end
+
+	return { cultura = jugador:culture(), regiones = regiones }
+end
+
 local function consultar_mapa_cercano(modelo)
 	return describir_mapa(modelo, false)
 end
@@ -416,6 +454,7 @@ local CONSULTAS = {
 	estado = consultar_estado,
 	faccion = consultar_faccion,
 	ejercitos = consultar_ejercitos,
+	regiones = consultar_regiones,
 	mapa_cercano = consultar_mapa_cercano,
 	mapa_completo = consultar_mapa_completo
 }

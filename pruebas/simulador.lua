@@ -47,7 +47,7 @@ end
 local function crear_faccion(nombre, es_humana)
 	local faccion = crear_objeto({
 		name = nombre, is_human = es_humana, treasury = 12345, 
-		total_food = 7, has_food_shortage = false, tax_level = 50, tax_category = 2, trade_value = 321.4,
+		total_food = 7, has_food_shortage = false, tax_level = 50, tax_category = 2, culture = "rom_Hellenistic", trade_value = 321.4,
 		upkeep_expenditure_percent = 61.7, num_enemy_trespassing_armies = 1, difficulty_level = -1
 	})
 	faccion.fuerzas = {}
@@ -72,7 +72,12 @@ local function crear_region(nombre, provincia, duenio, x, y, sitiada)
 	local region = crear_objeto({
 		name = nombre, province_name = provincia, owning_faction = duenio,
 		settlement = crear_objeto({ logical_position_x = x, logical_position_y = y }),
-		garrison_residence = crear_objeto({ is_under_siege = sitiada })
+		garrison_residence = crear_objeto({ is_under_siege = sitiada }),
+		public_order = -30, region_wealth = 1200, tax_income = 340.6,
+		slot_list = crear_lista({
+			crear_objeto({ has_building = true, building = crear_objeto({ name = "barb_religious_gaul_toutatis_3" }) }),
+			crear_objeto({ has_building = false })
+		})
 	})
 	region.vecinas = {}
 	function region:adjacent_region_list() return crear_lista(region.vecinas) end
