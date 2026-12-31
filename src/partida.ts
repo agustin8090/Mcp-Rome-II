@@ -12,7 +12,6 @@ export interface General {
   rango: number;
   x: number;
   y: number;
-  movimiento: number;
   sitiando: boolean;
 }
 
@@ -54,4 +53,10 @@ export interface RegionPropia {
   impuestos: number;
   espacios: number;
   edificios: string[];
+}
+
+export interface Relacion {
+  faccion: string;
+  tratados?: string[];
+  actitud?: number;
 }

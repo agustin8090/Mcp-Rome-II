@@ -26,7 +26,7 @@ async function llamar(tool: string, parametros: Record<string, unknown> = {}): P
 // Lista de tools
 const lista = await cliente.listTools();
 const nombres = lista.tools.map((tool) => tool.name);
-assert.deepEqual(nombres, ["get_status", "get_faction_summary", "get_armies", "get_threats", "get_army_at", "get_regions"]);
+assert.deepEqual(nombres, ["get_status", "get_faction_summary", "get_armies", "get_threats", "get_army_at", "get_regions", "get_unit_info", "get_technologies", "get_diplomacy"]);
 
 // get_status
 const estado = await llamar("get_status");
@@ -100,6 +100,36 @@ assert.equal(regiones.regiones[0].espacios_vacios, 1);
 assert.deepEqual(regiones.regiones[0].edificios, ["Templo de Tutatis"]);
 assert.equal((await llamar("get_regions", { provincia: "egipto" })).regiones[0].edificios, undefined);
 assert.deepEqual((await llamar("get_regions", { provincia: "Galia" })).tus_provincias, ["Egipto"]);
+
+// get_unit_info
+const info = await llamar("get_unit_info", { unidades: ["principes", "Rom_Principes_Four", "inexistente"] });
+console.log("get_unit_info", JSON.stringify(info));
+const principes = info.unidades.find((unidad: any) => unidad.clave === "Rom_Principes");
+assert.equal(principes.ataque, 47);
+assert.equal(principes.costo, 680);
+assert.equal(principes.soldados, 160);
+assert.equal(info.unidades.find((unidad: any) => unidad.clave === "Rom_Principes_Four").es_naval, true);
+assert.equal(info.problemas[0].buscada, "inexistente");
+assert.equal(todos.ejercitos[0].unidades[1].soldados, 79);
+
+// get_technologies
+const tecnologias = await llamar("get_technologies");
+const impuestos = tecnologias.pendientes.find((una: any) => una.rama === "Economía" && una.disponible);
+console.log("get_technologies", tecnologias.cantidad_pendientes, JSON.stringify(tecnologias.investigadas), JSON.stringify(impuestos));
+assert.equal(tecnologias.cola_de_investigacion_vacia, true);
+assert.equal(tecnologias.cantidad_investigadas, 1);
+assert.equal(tecnologias.investigadas["Economía"].length, 1);
+assert.equal(impuestos.costo, 400);
+assert.equal((await llamar("get_technologies", { estado: "investigadas" })).pendientes, undefined);
+assert.match(info.aclaracion, /fábrica/);
+
+// get_diplomacy
+const diplomacia = await llamar("get_diplomacy");
+console.log("get_diplomacy", JSON.stringify(diplomacia));
+assert.deepEqual(diplomacia.en_guerra, [{ faccion: "Seléucidas", actitud: -120, tratados: ["Guerra"] }]);
+assert.deepEqual(diplomacia.con_tratados, [{ faccion: "Roma", actitud: 45, tratados: ["Tratado comercial"] }]);
+assert.equal((await llamar("get_diplomacy", { faccion: "seleucidas" })).actitud, -120);
+assert.match((await llamar("get_diplomacy", { faccion: "Narnia" })).error, /Narnia/);
 
 // Dos pedidos a la vez no se pisan
 const juntos = await Promise.all([llamar("get_status"), llamar("get_faction_summary")]);

@@ -1,6 +1,8 @@
 // Lógica de las tools: pide los datos crudos al juego, los traduce y calcula lo que falta.
-import type { Fuerza, Mapa, Region, RegionPropia, Unidad } from "./partida.ts";
+import type { Fuerza, Mapa, Region, RegionPropia, Relacion, Unidad } from "./partida.ts";
 import { consultarJuego, JUEGO_NO_RESPONDE } from "./puente.ts";
+import { buscarArboles } from "./tecnologias.ts";
+import type { ArbolDeTecnologias, Tecnologia } from "./tecnologias.ts";
 import {
   nombreDeClase,
   nombreDeEdificio,
@@ -11,6 +13,27 @@ import {
   nombreDeRegion,
   nombreDeUnidad,
 } from "./textos.ts";
+import { buscarUnidad, deducirEscala, hayUnidadesCargadas, listarUnidades } from "./unidades.ts";
+import type { DatosDeUnidad } from "./unidades.ts";
+
+const MAXIMO_DE_COINCIDENCIAS = 8;
+const MAXIMO_DE_CANDIDATAS = 10;
+
+const EN_GUERRA = "current_treaty_at_war";
+const TRATADOS: Record<string, string> = {
+  current_treaty_at_war: "Guerra",
+  current_treaty_military_alliance: "Alianza militar",
+  current_treaty_defensive_alliance: "Alianza defensiva",
+  current_treaty_non_aggression_pact: "Pacto de no agresión",
+  current_treaty_trade_agreement: "Tratado comercial",
+  current_treaty_giving_soft_military_access_turns: "Acceso militar por algunos turnos",
+  current_treaty_giving_soft_military_access_indefinite: "Acceso militar",
+  current_treaty_vassal_of_player: "Es una satrapía tuya",
+  current_treaty_client_of_player: "Es un estado clientelar tuyo",
+  current_treaty_client_of_non_player: "Sos un estado clientelar de esta facción",
+  current_treaty_trade_embargoed: "Embargo comercial",
+  current_treaty_embargoing_trade: "Embargo comercial",
+};
 
 // Puntos para ordenar las amenazas
 const PUNTOS_POR_SITIAR = 40;
@@ -101,6 +124,7 @@ export async function obtenerResumen() {
 
 export async function obtenerEjercitos(incluirFlotas: boolean) {
   const respuesta = await consultarJuego("ejercitos");
+  const escala = calcularEscala(respuesta.fuerzas);
   const ejercitos = [];
 
   for (const fuerza of respuesta.fuerzas as Fuerza[]) {
@@ -111,7 +135,7 @@ export async function obtenerEjercitos(incluirFlotas: boolean) {
     if (fuerza.es_flota && !incluirFlotas) {
       continue;
     }
-    ejercitos.push(describirFuerza(fuerza));
+    ejercitos.push(describirFuerza(fuerza, escala));
   }
 
   return { cantidad: ejercitos.length, ejercitos: ejercitos };
@@ -123,6 +147,7 @@ export async function obtenerEjercitos(incluirFlotas: boolean) {
 
 export async function obtenerAmenazas(alcance: string, soloEnGuerra: boolean, modoEspia: boolean) {
   const mapa = await pedirMapa(modoEspia);
+  const escala = calcularEscala(mapa.fuerzas);
   const amenazas = [];
 
   for (const fuerza of mapa.fuerzas) {
@@ -150,7 +175,7 @@ export async function obtenerAmenazas(alcance: string, soloEnGuerra: boolean, mo
       distancia_a_la_ciudad: ciudad.distancia,
       ejercito_propio_mas_cercano: ejercito.nombre,
       distancia_al_ejercito: ejercito.distancia,
-      ...describirFuerza(fuerza),
+      ...describirFuerza(fuerza, escala),
     };
     amenazas.push(amenaza);
   }
@@ -215,6 +240,7 @@ function describirAlcance(alcance: string, modoEspia: boolean): string {
 
 export async function obtenerFuerzaEnLugar(lugar: string, modoEspia: boolean) {
   const mapa = await pedirMapa(modoEspia);
+  const escala = calcularEscala(mapa.fuerzas);
   const encontradas = buscarRegionesPorNombre(mapa, lugar);
 
   if (encontradas.length === 0) {
@@ -243,7 +269,7 @@ export async function obtenerFuerzaEnLugar(lugar: string, modoEspia: boolean) {
       continue;
     }
     if (modoEspia || estaALaVista(mapa, fuerza)) {
-      fuerzas.push(describirFuerza(fuerza));
+      fuerzas.push(describirFuerza(fuerza, escala));
     }
   }
 
@@ -326,6 +352,243 @@ function describirRegionPropia(region: RegionPropia, cultura: string, detalleEdi
     espacios_vacios: region.espacios - region.edificios.length,
     edificios: edificios,
   };
+}
+
+// ---------------------------------------------------------------------------
+// get_diplomacy
+// ---------------------------------------------------------------------------
+
+export async function obtenerDiplomacia(faccion: string | undefined) {
+  const respuesta = await consultarJuego("diplomacia");
+  const relaciones: Relacion[] = respuesta.relaciones;
+
+  if (faccion !== undefined) {
+    return describirRelacionPuntual(relaciones, faccion);
+  }
+
+  const guerras = [];
+  const conTratados = [];
+  const sinTratados = [];
+
+  for (const relacion of relaciones) {
+    if (relacion.tratados === undefined || relacion.tratados.length === 0) {
+      sinTratados.push(describirRelacion(relacion));
+    } else if (relacion.tratados.includes(EN_GUERRA)) {
+      guerras.push(describirRelacion(relacion));
+    } else {
+      conTratados.push(describirRelacion(relacion));
+    }
+  }
+
+  conTratados.sort(compararPorActitud);
+  sinTratados.sort(compararPorActitud);
+
+  return {
+    en_guerra: guerras,
+    con_tratados: conTratados,
+    // Solo las que mejor te ven: son las candidatas a un acuerdo
+    sin_tratados_mejor_actitud: sinTratados.slice(0, MAXIMO_DE_CANDIDATAS),
+    cantidad_sin_tratados: sinTratados.length,
+  };
+}
+
+function describirRelacionPuntual(relaciones: Relacion[], buscada: string) {
+  const texto = normalizar(buscada);
+  const parciales = [];
+
+  for (const relacion of relaciones) {
+    const nombre = normalizar(nombreDeFaccion(relacion.faccion));
+    if (nombre === texto || relacion.faccion === buscada) {
+      return describirRelacion(relacion);
+    }
+    if (nombre.includes(texto)) {
+      parciales.push(relacion);
+    }
+  }
+
+  if (parciales.length === 1) {
+    return describirRelacion(parciales[0]);
+  }
+  if (parciales.length > 1) {
+    const opciones = parciales.map((relacion) => nombreDeFaccion(relacion.faccion));
+    return { error: "Hay más de una facción que coincide. Indicá cuál.", opciones: opciones };
+  }
+  return { error: "No hay ninguna facción en juego llamada «" + buscada + "»." };
+}
+
+function describirRelacion(relacion: Relacion) {
+  const tratados: string[] = [];
+  for (const clave of relacion.tratados ?? []) {
+    tratados.push(TRATADOS[clave] ?? clave);
+  }
+
+  let actitud: number | undefined;
+  if (relacion.actitud !== undefined) {
+    actitud = redondear(relacion.actitud);
+  }
+
+  return { faccion: nombreDeFaccion(relacion.faccion), actitud: actitud, tratados: tratados };
+}
+
+function compararPorActitud(a: { actitud?: number }, b: { actitud?: number }): number {
+  return (b.actitud ?? -Infinity) - (a.actitud ?? -Infinity);
+}
+
+// ---------------------------------------------------------------------------
+// get_unit_info
+// ---------------------------------------------------------------------------
+
+export async function obtenerInfoDeUnidades(buscadas: string[]) {
+  if (!hayUnidadesCargadas()) {
+    throw new Error("Falta datos/unidades.json. Se genera con: npm run extraer");
+  }
+
+  const unidades = [];
+  const problemas = [];
+
+  for (const buscada of buscadas) {
+    const encontradas = buscarUnidadesPorNombre(buscada);
+
+    if (encontradas.length === 0) {
+      problemas.push({ buscada: buscada, error: "No hay ninguna unidad con ese nombre" });
+    } else if (encontradas.length > MAXIMO_DE_COINCIDENCIAS) {
+      const opciones = encontradas.slice(0, 30).map((unidad) => unidad.nombre);
+      problemas.push({ buscada: buscada, error: "Hay demasiadas coincidencias", opciones: [...new Set(opciones)] });
+    } else {
+      unidades.push(...encontradas.map(describirDatosDeUnidad));
+    }
+  }
+
+  return {
+    aclaracion: "Valores de fábrica: en la partida pueden ser más altos por tecnologías, mejoras y experiencia.",
+    unidades: unidades,
+    problemas: problemas,
+  };
+}
+
+// Primero por clave, después por nombre exacto y por último por nombres que contengan el texto.
+function buscarUnidadesPorNombre(buscada: string): DatosDeUnidad[] {
+  const porClave = buscarUnidad(buscada);
+  if (porClave !== undefined) {
+    return [porClave];
+  }
+
+  const texto = normalizar(buscada);
+  const exactas: DatosDeUnidad[] = [];
+  const parciales: DatosDeUnidad[] = [];
+
+  for (const unidad of listarUnidades()) {
+    const nombre = normalizar(unidad.nombre);
+    if (nombre === texto) {
+      exactas.push(unidad);
+    } else if (nombre.includes(texto)) {
+      parciales.push(unidad);
+    }
+  }
+
+  if (exactas.length > 0) {
+    return exactas;
+  }
+  return parciales;
+}
+
+function describirDatosDeUnidad(unidad: DatosDeUnidad) {
+  return {
+    ...unidad,
+    clase: nombreDeClase(unidad.clase),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// get_technologies
+// ---------------------------------------------------------------------------
+
+export async function obtenerTecnologias(filtro: string) {
+  const estado = await consultarJuego("estado");
+  const arboles = buscarArboles(estado.campania, estado.faccion, estado.cultura);
+
+  const claves: string[] = [];
+  for (const arbol of arboles) {
+    claves.push(...arbol.tecnologias.map((tecnologia) => tecnologia.clave));
+  }
+
+  const respuesta = await consultarJuego("tecnologias", claves);
+  const investigadas = new Set<string>(respuesta.investigadas);
+
+  const pendientes = [];
+  const nombresInvestigadas: Record<string, string[]> = {};
+  for (const arbol of arboles) {
+    nombresInvestigadas[arbol.nombre] = [];
+
+    for (const tecnologia of arbol.tecnologias) {
+      if (investigadas.has(tecnologia.clave)) {
+        nombresInvestigadas[arbol.nombre].push(tecnologia.nombre);
+      } else {
+        pendientes.push(describirPendiente(tecnologia, arbol, arboles, investigadas));
+      }
+    }
+  }
+
+  // Primero las que se pueden investigar ya, de la más barata a la más cara
+  pendientes.sort((a, b) => Number(b.disponible) - Number(a.disponible) || a.costo - b.costo);
+
+  const resultado: Record<string, unknown> = {
+    cola_de_investigacion_vacia: respuesta.cola_vacia,
+    cantidad_investigadas: investigadas.size,
+    cantidad_pendientes: pendientes.length,
+  };
+  if (filtro !== "pendientes") {
+    resultado.investigadas = nombresInvestigadas;
+  }
+  if (filtro !== "investigadas") {
+    resultado.pendientes = pendientes;
+  }
+  return resultado;
+}
+
+function describirPendiente(
+  tecnologia: Tecnologia,
+  arbol: ArbolDeTecnologias,
+  arboles: ArbolDeTecnologias[],
+  investigadas: Set<string>,
+) {
+  const faltan: string[] = [];
+  for (const requisito of buscarRequisitos(tecnologia, arbol, arboles)) {
+    if (!investigadas.has(requisito.clave)) {
+      faltan.push(requisito.nombre);
+    }
+  }
+
+  return {
+    nombre: tecnologia.nombre,
+    rama: arbol.nombre,
+    costo: tecnologia.costo,
+    disponible: faltan.length === 0,
+    requiere_antes: faltan,
+    efectos: tecnologia.efectos,
+  };
+}
+
+// La primera de cada rama no tiene requisitos en la tabla, pero depende de la tecnología
+// "top" de su grupo: la civil abre las ramas civiles, y la militar las militares y de ingeniería.
+function buscarRequisitos(tecnologia: Tecnologia, arbol: ArbolDeTecnologias, arboles: ArbolDeTecnologias[]): Tecnologia[] {
+  if (tecnologia.requisitos.length > 0) {
+    return arbol.tecnologias.filter((otra) => tecnologia.requisitos.includes(otra.clave));
+  }
+  if (arbol.categoria.endsWith("_top")) {
+    return [];
+  }
+
+  let categoriaPrincipal = "rom_roman_mil_top";
+  if (arbol.categoria.startsWith("rom_roman_civ")) {
+    categoriaPrincipal = "rom_roman_civ_top";
+  }
+
+  const principal = arboles.find((otro) => otro.categoria === categoriaPrincipal);
+  if (principal === undefined) {
+    return [];
+  }
+  return principal.tecnologias;
 }
 
 // ---------------------------------------------------------------------------
@@ -426,7 +689,15 @@ function buscarRegion(mapa: Mapa, clave: string | undefined): Region | undefined
   return undefined;
 }
 
-function describirFuerza(fuerza: Fuerza) {
+function calcularEscala(fuerzas: Fuerza[]): number | undefined {
+  const unidades: Unidad[] = [];
+  for (const fuerza of fuerzas) {
+    unidades.push(...fuerza.unidades);
+  }
+  return deducirEscala(unidades);
+}
+
+function describirFuerza(fuerza: Fuerza, escala: number | undefined) {
   let tipo = "ejército";
   if (fuerza.es_guarnicion) {
     tipo = "guarnición";
@@ -448,7 +719,7 @@ function describirFuerza(fuerza: Fuerza) {
     mantenimiento: fuerza.mantenimiento,
     cantidad_de_unidades: fuerza.unidades.length,
     fuerza_promedio: calcularFuerzaPromedio(fuerza.unidades),
-    unidades: fuerza.unidades.map(describirUnidad),
+    unidades: fuerza.unidades.map((unidad) => describirUnidad(unidad, escala)),
   };
 }
 
@@ -467,10 +738,22 @@ function describirGeneral(fuerza: Fuerza) {
   };
 }
 
-function describirUnidad(unidad: Unidad) {
+function describirUnidad(unidad: Unidad, escala: number | undefined) {
+  let nombre = nombreDeUnidad(unidad.clave);
+  let soldados: number | undefined;
+
+  const datos = buscarUnidad(unidad.clave);
+  if (datos !== undefined) {
+    nombre = datos.nombre;
+  }
+  if (datos !== undefined && escala !== undefined) {
+    soldados = redondear((datos.soldados * escala * unidad.fuerza) / 100);
+  }
+
   return {
-    nombre: nombreDeUnidad(unidad.clave),
+    nombre: nombre,
     clase: nombreDeClase(unidad.clase),
+    soldados: soldados,
     porcentaje_de_fuerza: redondear(unidad.fuerza),
   };
 }

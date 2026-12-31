@@ -7,6 +7,7 @@
 -- estado: el timer se corta y el juego se cierra en el siguiente clic.
 
 local ARCHIVO_RESPUESTA = ASESOR_CARPETA .. "respuesta.json"
+local ARCHIVO_PARAMETROS = ASESOR_CARPETA .. "parametros.txt"
 
 local CAMPANIAS = {
 	"main_rome",
@@ -128,15 +129,20 @@ local function buscar_nombre_de_campania(modelo)
 	return "desconocida"
 end
 
+-- Según el caso, el juego identifica a una facción con su clave o con el objeto.
+local function obtener_clave(faccion)
+	if type(faccion) == "string" then
+		return faccion
+	end
+	return faccion:name()
+end
+
 -- treaty_details() trae los tratados agrupados por facción.
 local function buscar_facciones_en_guerra(faccion)
 	local en_guerra = {}
 
 	for otra_faccion, tratados in pairs(faccion:treaty_details()) do
-		local nombre = otra_faccion
-		if type(otra_faccion) ~= "string" then
-			nombre = otra_faccion:name()
-		end
+		local nombre = obtener_clave(otra_faccion)
 
 		for i = 1, #tratados do
 			if tratados[i] == "current_treaty_at_war" then
@@ -177,7 +183,6 @@ local function describir_general(general)
 	datos.rango = general:rank()
 	datos.x = general:logical_position_x()
 	datos.y = general:logical_position_y()
-	datos.movimiento = general:action_points_remaining_percent()
 	datos.sitiando = general:is_besieging()
 	return datos
 end
@@ -349,6 +354,7 @@ local function consultar_estado(modelo)
 	estado.dificultad = jugador:difficulty_level()
 	estado.es_tu_turno = modelo:is_player_turn()
 	estado.faccion = jugador:name()
+	estado.cultura = jugador:culture()
 	return estado
 end
 
@@ -361,7 +367,6 @@ local function consultar_faccion(modelo)
 	resumen.oro = jugador:treasury()
 	resumen.comida = jugador:total_food()
 	resumen.hay_escasez = jugador:has_food_shortage()
-	resumen.impuestos = jugador:tax_level()
 	resumen.categoria_impuestos = jugador:tax_category()
 	resumen.comercio = jugador:trade_value()
 	resumen.porcentaje_mantenimiento = jugador:upkeep_expenditure_percent()
@@ -441,6 +446,85 @@ local function consultar_regiones(modelo)
 	return { cultura = jugador:culture(), regiones = regiones }
 end
 
+-- Node deja un parámetro por línea.
+local function leer_parametros()
+	local parametros = {}
+
+	local archivo = io.open(ARCHIVO_PARAMETROS, "r")
+	if archivo == nil then
+		return parametros
+	end
+
+	local linea = archivo:read("*l")
+	while linea ~= nil do
+		table.insert(parametros, linea)
+		linea = archivo:read("*l")
+	end
+
+	archivo:close()
+	return parametros
+end
+
+-- El juego no tiene una lista de tecnologías: se le pregunta por cada clave.
+local function consultar_tecnologias(modelo)
+	local jugador = buscar_faccion_del_jugador(modelo)
+	local claves = leer_parametros()
+	local investigadas = {}
+
+	for i = 1, #claves do
+		if jugador:has_technology(claves[i]) then
+			table.insert(investigadas, claves[i])
+		end
+	end
+
+	return { investigadas = investigadas, cola_vacia = jugador:research_queue_idle() }
+end
+
+local function copiar_lista(lista)
+	local copia = {}
+	for i = 1, #lista do
+		table.insert(copia, lista[i])
+	end
+	return copia
+end
+
+local function esta_viva(faccion)
+	return faccion:region_list():num_items() > 0 or faccion:military_force_list():num_items() > 0
+end
+
+local function consultar_diplomacia(modelo)
+	local jugador = buscar_faccion_del_jugador(modelo)
+
+	-- Tratados y actitudes, por clave de facción
+	local tratados = {}
+	for otra_faccion, lista in pairs(jugador:treaty_details()) do
+		tratados[obtener_clave(otra_faccion)] = copiar_lista(lista)
+	end
+
+	local actitudes = {}
+	for otra_faccion, actitud in pairs(jugador:faction_attitudes()) do
+		actitudes[obtener_clave(otra_faccion)] = actitud
+	end
+
+	-- Una fila por cada facción que sigue en juego
+	local relaciones = {}
+	local facciones = modelo:world():faction_list()
+
+	for i = 0, facciones:num_items() - 1 do
+		local faccion = facciones:item_at(i)
+
+		if not faccion:is_human() and esta_viva(faccion) then
+			local datos = {}
+			datos.faccion = faccion:name()
+			datos.tratados = tratados[faccion:name()]
+			datos.actitud = actitudes[faccion:name()]
+			table.insert(relaciones, datos)
+		end
+	end
+
+	return { relaciones = relaciones }
+end
+
 local function consultar_mapa_cercano(modelo)
 	return describir_mapa(modelo, false)
 end
@@ -455,6 +539,8 @@ local CONSULTAS = {
 	faccion = consultar_faccion,
 	ejercitos = consultar_ejercitos,
 	regiones = consultar_regiones,
+	tecnologias = consultar_tecnologias,
+	diplomacia = consultar_diplomacia,
 	mapa_cercano = consultar_mapa_cercano,
 	mapa_completo = consultar_mapa_completo
 }

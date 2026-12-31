@@ -8,15 +8,17 @@ import { CARPETA_INTERCAMBIO } from "./config.ts";
 const LIMITE_EN_MS = 5000;
 const MILISEGUNDOS_ENTRE_LECTURAS = 100;
 const RUTA_PEDIDO = path.join(CARPETA_INTERCAMBIO, "pedido.txt");
+const RUTA_PARAMETROS = path.join(CARPETA_INTERCAMBIO, "parametros.txt");
 const RUTA_RESPUESTA = path.join(CARPETA_INTERCAMBIO, "respuesta.json");
 
 export const JUEGO_NO_RESPONDE =
-  "El juego no responde. Puede estar cerrado, en el menú, en una batalla o pasando el turno.";
+  "El juego no responde. Puede estar cerrado, en una batalla, pasando el turno o con el menú de Escape abierto, que lo pausa.";
 
 let hayPedidoEnCurso = false;
 
 // Devuelve los datos de la consulta. Si el juego no contesta o informa un error, lanza una excepción.
-export async function consultarJuego(consulta: string): Promise<any> {
+// Los parámetros van en un archivo aparte, uno por línea.
+export async function consultarJuego(consulta: string, parametros: string[] = []): Promise<any> {
   // La carpeta tiene lugar para un solo pedido: si Claude hace varios juntos, esperan su turno
   while (hayPedidoEnCurso) {
     await esperar(MILISEGUNDOS_ENTRE_LECTURAS);
@@ -25,9 +27,11 @@ export async function consultarJuego(consulta: string): Promise<any> {
   hayPedidoEnCurso = true;
   try {
     const id = randomUUID();
+    fs.writeFileSync(RUTA_PARAMETROS, parametros.join("\n"));
     escribirPedido(id, consulta);
     return await esperarRespuesta(id);
   } finally {
+    fs.rmSync(RUTA_PARAMETROS, { force: true });
     hayPedidoEnCurso = false;
   }
 }

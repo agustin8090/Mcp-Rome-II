@@ -50,6 +50,13 @@ local function crear_faccion(nombre, es_humana)
 		total_food = 7, has_food_shortage = false, tax_level = 50, tax_category = 2, culture = "rom_Hellenistic", trade_value = 321.4,
 		upkeep_expenditure_percent = 61.7, num_enemy_trespassing_armies = 1, difficulty_level = -1
 	})
+	function faccion:faction_attitudes()
+		return { rom_seleucid = -120.4, rom_rome = 45 }
+	end
+	function faccion:research_queue_idle() return true end
+	function faccion:has_technology(clave)
+		return clave == "rom_egypt_civil_economy_administration_reforms"
+	end
 	faccion.fuerzas = {}
 	faccion.regiones = {}
 	function faccion:region_list() return crear_lista(faccion.regiones) end
@@ -97,7 +104,7 @@ local function crear_fuerza(faccion, region, opciones)
 	local unidades = {}
 	for i = 1, #opciones.fuerza_unidades do
 		table.insert(unidades, crear_objeto({
-			unit_key = "Rom_Legionaries", unit_class = "inf_mel",
+			unit_key = "Rom_Principes", unit_class = "inf_mel",
 			percentage_proportion_of_full_strength = opciones.fuerza_unidades[i]
 		}))
 	end
@@ -125,7 +132,7 @@ local function crear_fuerza(faccion, region, opciones)
 	table.insert(faccion.fuerzas, fuerza)
 end
 
-crear_fuerza(egipto, alejandria, { x = 101, y = 100, fuerza_unidades = { 100, 50 } })
+crear_fuerza(egipto, alejandria, { x = 101, y = 100, fuerza_unidades = { 100, 49.375 } })
 crear_fuerza(egipto, alejandria, { x = 80, y = 90, es_flota = true, en_mar = true, fuerza_unidades = { 80 } })
 crear_fuerza(egipto, alejandria, { x = 100, y = 100, guarnicion = true, fuerza_unidades = { 100 } })
 crear_fuerza(egipto, alejandria, { x = 99, y = 99, guarnicion = true, es_flota = true, en_mar = true, fuerza_unidades = { 40 } })

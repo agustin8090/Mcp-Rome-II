@@ -3,16 +3,21 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { cargarTecnologias } from "./tecnologias.ts";
 import { cargarTextos } from "./textos.ts";
 import {
   DISTANCIA_MAXIMA,
   obtenerAmenazas,
+  obtenerDiplomacia,
   obtenerEjercitos,
   obtenerEstado,
   obtenerFuerzaEnLugar,
+  obtenerInfoDeUnidades,
   obtenerRegiones,
   obtenerResumen,
+  obtenerTecnologias,
 } from "./tools.ts";
+import { cargarUnidades } from "./unidades.ts";
 
 const SOLO_LECTURA = { readOnlyHint: true };
 
@@ -139,9 +144,58 @@ servidor.registerTool(
   (parametros) => responder(obtenerRegiones(parametros.provincia, parametros.detalle_edificios)),
 );
 
+servidor.registerTool(
+  "get_unit_info",
+  {
+    description:
+      "Estadísticas de fábrica de uno o más tipos de unidad: clase, soldados, costo, mantenimiento, ataque, defensa, armadura, " +
+      "moral, carga, daño, bonus contra infantería y contra grandes (caballería y elefantes) y ataque a distancia. Los soldados son con el tamaño de unidades en el máximo. " +
+      "Funciona con el juego cerrado. No incluye experiencia ni mejoras de armas o armadura de cada unidad en la partida.",
+    inputSchema: {
+      unidades: z.array(z.string().min(1)).min(1).describe("Nombres o keys de unidad. Acepta varias para compararlas"),
+    },
+    annotations: SOLO_LECTURA,
+  },
+  (parametros) => responder(obtenerInfoDeUnidades(parametros.unidades)),
+);
+
+servidor.registerTool(
+  "get_technologies",
+  {
+    description:
+      "Tecnologías de la facción del jugador: cuáles investigó y cuáles le faltan, con costo, efectos, requisitos y si ya se " +
+      "pueden investigar. También informa si la cola de investigación está vacía. No informa cuál se está investigando ahora.",
+    inputSchema: {
+      estado: z
+        .enum(["investigadas", "pendientes", "todas"])
+        .default("todas")
+        .describe("Filtra por estado. Para aconsejar qué investigar alcanza con pendientes"),
+    },
+    annotations: SOLO_LECTURA,
+  },
+  (parametros) => responder(obtenerTecnologias(parametros.estado)),
+);
+
+servidor.registerTool(
+  "get_diplomacy",
+  {
+    description:
+      "Relación del jugador con las demás facciones: guerras, alianzas, comercio, pactos y actitud. " +
+      "La actitud es un número: positivo si es amistosa, negativo si es hostil. Sin parámetros muestra guerras, tratados y " +
+      "las facciones sin tratados que mejor lo ven, que pueden incluir alguna que el jugador todavía no descubrió.",
+    inputSchema: {
+      faccion: z.string().min(1).optional().describe("Consulta la relación con una sola facción. Sin este dato trae todas"),
+    },
+    annotations: SOLO_LECTURA,
+  },
+  (parametros) => responder(obtenerDiplomacia(parametros.faccion)),
+);
+
 // ---------------------------------------------------------------------------
 // Arranque
 // ---------------------------------------------------------------------------
 
 cargarTextos();
+cargarUnidades();
+cargarTecnologias();
 await servidor.connect(new StdioServerTransport());

@@ -11,9 +11,14 @@ const PREFIJOS = [
   "regions_onscreen_",
   "provinces_onscreen_",
   "land_units_onscreen_name_",
+  "naval_units_onscreen_name_",
   "unit_class_onscreen_",
   "random_localisation_strings_string_tax_level_",
   "building_culture_variants_name_",
+  "technologies_onscreen_name_",
+  "technology_node_sets_localised_name_",
+  "effects_description_",
+  "campaign_effect_scopes_localised_text_",
 ];
 
 const textos = new Map<string, string>();
@@ -77,6 +82,10 @@ export function nombreDeUnidad(clave: string): string {
   return traducir("land_units_onscreen_name_", clave);
 }
 
+export function nombreDeBarco(clave: string): string {
+  return traducir("naval_units_onscreen_name_", clave);
+}
+
 export function nombreDeClase(clave: string): string {
   return traducir("unit_class_onscreen_", clave);
 }
@@ -109,4 +118,35 @@ export function nombreDeEdificio(clave: string, cultura: string): string {
     }
   }
   return clave;
+}
+
+export function nombreDeTecnologia(clave: string): string {
+  return traducir("technologies_onscreen_name_", clave);
+}
+
+export function nombreDeRama(clave: string): string {
+  return traducir("technology_node_sets_localised_name_", clave);
+}
+
+// Los efectos traen un hueco para el valor, por ejemplo "%+n %% a los impuestos".
+export function textoDeEfecto(clave: string, valor: number): string {
+  const texto = textos.get("effects_description_" + clave);
+  if (texto === undefined) {
+    return "";
+  }
+
+  let conSigno = String(Math.round(valor * 100) / 100);
+  if (valor > 0) {
+    conSigno = "+" + conSigno;
+  }
+  return texto.replace("%+n", conSigno).replace("%n", conSigno).replaceAll("%%", "%");
+}
+
+// Dónde se aplica un efecto, por ejemplo "(todas las regiones)".
+export function textoDeAlcance(clave: string): string {
+  const texto = textos.get("campaign_effect_scopes_localised_text_" + clave);
+  if (texto === undefined) {
+    return "";
+  }
+  return texto;
 }
